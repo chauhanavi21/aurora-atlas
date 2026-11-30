@@ -15,6 +15,7 @@
   const shopSizes = page === 'shop' ? [...new Set(products.flatMap((product) => product.sizes))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
   const shopFilterKeys = ['min', 'max', 'size', 'stock'];
   const shopCards = new Map();
+  let semanticKey = '', semanticTimer, semanticController, semanticResults, semanticPending = false;
   const categories = { all: 'All equipment', outerwear: 'Outerwear', essentials: 'Essentials', bottoms: 'Bottoms', accessories: 'Accessories', footwear:'Footwear' };
   const money = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
   let activeFilter = Object.hasOwn(categories, params.get('category')) ? params.get('category') : 'all';
@@ -193,6 +194,27 @@
     return query;
   }
 
+  function requestSemanticResults(key) {
+    if (key === semanticKey) return;
+    semanticKey = key;
+    semanticResults = null;
+    semanticPending = Boolean(key);
+    clearTimeout(semanticTimer);
+    semanticController?.abort();
+    if (!key) return;
+    const controller = new AbortController();
+    semanticController = controller;
+    semanticTimer = setTimeout(async () => {
+      try {
+        const { results } = await api.request('/api/catalog-search?' + key, { signal: controller.signal });
+        if (!controller.signal.aborted && Array.isArray(results)) semanticResults = results;
+      } catch { /* The keyword results are already visible. */ }
+      if (controller.signal.aborted) return;
+      semanticPending = false;
+      if (renderCollection()) animateResults();
+    }, 220);
+  }
+
   function renderShopCards(grid, shown) {
     const next = shown.map(({ id }) => id).join(',');
     if (grid.dataset.results === next) return false;
@@ -221,16 +243,21 @@
     if (page === 'shop') {
       const { phrase, filters } = shopQuery();
       query = phrase;
+      const defaultSort = $('#product-sort').options[0];
+      const sortLabel = phrase ? 'Relevance' : 'Featured';
+      if (defaultSort.textContent !== sortLabel) defaultSort.textContent = sortLabel;
       const min = search.priceCents(filters.min), max = search.priceCents(filters.max);
       const valid = ['min','max'].every((key) => !$('#filter-'+key).validity.badInput && (!filters[key] || search.priceCents(filters[key]) !== null)) && (min === null || max === null || min <= max);
       const savedOnly = $('#filter-saved').checked;
       $('#filter-error').hidden = valid;
       $('#filter-error').textContent = 'Enter a valid price range with a maximum at least as high as the minimum.';
+      const next = shopSearchParams(phrase, filters);
+      requestSemanticResults(valid && api?.available && window.AuroraCatalog.semanticSearch && search.terms(phrase).length >= 2 ? next.toString() : '');
       syncSearchChips(filters);
       visible = valid ? search.keywordResults(collectionIndex, phrase).filter((product) => search.matchesFilters(product, { ...filters, min, max, category: activeFilter })) : [];
+      if (semanticResults) visible = semanticResults.filter((id) => Object.hasOwn(catalog, id)).map((id) => catalog[id]);
       if (savedOnly) visible = visible.filter((product) => isSaved(product.id));
       const url = new URL(location.href);
-      const next = shopSearchParams(phrase, filters);
       if (savedOnly) next.set('saved', '1');
       if (sort !== 'featured') next.set('sort', sort);
       url.search = next.toString();
@@ -246,13 +273,16 @@
     const shown = page === 'home'
       ? (activeFilter === 'all' && !query ? homeEdit : visible.slice(0, 4))
       : visible;
+    let changed = true;
     if (page === 'shop') {
-      if (renderShopCards(grid, shown)) syncSavedButtons();
+      changed = renderShopCards(grid, shown);
+      if (changed) syncSavedButtons();
+      $('#search-status').hidden = !semanticPending || visible.length > 0;
     } else {
       grid.innerHTML = shown.map(card).join('');
       syncSavedButtons();
     }
-    $('#no-results').hidden = visible.length > 0;
+    $('#no-results').hidden = visible.length > 0 || semanticPending;
     const preview = shown.length < visible.length ? `${shown.length} of ` : '';
     const count = `${preview}${visible.length} considered essential${visible.length === 1 ? '' : 's'}`;
     if ($('.collection-count').textContent !== count) $('.collection-count').textContent = count;
@@ -272,6 +302,7 @@
       link.classList.toggle('active', active);
       if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     });
+    return changed;
   }
   if ($('#product-search')) {
     $('#product-search').value = (params.get('q') || '').slice(0, search?.queryLimit || 160);

@@ -153,6 +153,7 @@
 .shop-search-submit:hover,.search-filters button:hover{border-color:var(--lime);background:#c4f36a16}
 .search-filters{display:flex;flex-wrap:wrap;gap:7px;padding-top:14px}
 .search-filters button span{margin-left:4px}
+.search-status{padding:15px 0;color:var(--ink);font-size:13px}
 @media(max-width:760px){
   .shop-search input{font-size:16px}
   .shop-search-submit,.search-filters button{min-height:44px}

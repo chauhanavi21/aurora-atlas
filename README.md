@@ -25,7 +25,7 @@ An administrator may already exist in this workspace; use the existing credentia
 ## What works
 
 - Database catalog with **70 sample products** (the original 20 plus 50 additional apparel, footwear, and accessories) and 191 locally saved product photographs.
-- Search, categories, sorting, price ranges, size/stock filters, photo galleries, zoom, dedicated product pages, and live availability. Shop filters stay in the URL for sharing and bookmarking; stock checks match the selected size.
+- Natural-language catalog search, categories, sorting, price ranges, size/stock filters, photo galleries, zoom, dedicated product pages, and live availability. Try `a soft zip-up layer under $120 in medium`. Shop filters stay in the URL for sharing and bookmarking; stock checks match the selected size.
 - Save products with the heart buttons and open **/shop.html?saved=1** to revisit them. Guest saves live in the local database for the browser session; signing in merges them with the account's saves, available across devices. Each list holds up to 100 products. Account saves stay private after logout; unpublished products are hidden until republished. Saving does not reserve stock.
 - Customer signup, sign-in, sign-out, profile names, password changes, local password recovery, and private order history.
 - Server-persisted bags tied to HttpOnly session cookies, with prices loaded from the API. Account bags persist across devices; signing in merges a guest bag within stock limits. Valid pre-backend guest bags are imported once.
@@ -39,6 +39,12 @@ An administrator may already exist in this workspace; use the existing credentia
 The admin COD fulfillment action confirms **delivery is complete and payment has been collected**. Marking an order shipped does not collect payment. Confirmed COD orders can be cancelled with stock restoration. Paid online orders can be marked fulfilled; refunds must be managed through Stripe. A late payment after a reservation was cancelled becomes **payment_review**; an admin can approve it only after the server successfully reserves inventory again.
 
 Guest confirmations remain available in the ordering browser for the session's 30-day lifetime. Accounts, bags, orders, and newsletter records survive server restarts. Confirmation emails and marketing messages are not sent automatically.
+
+## Catalog search
+
+Type a name, feature, or description into the shop search. Phrases such as `under $120`, `between $50 and $100`, `in medium`, `size 9`, and `in stock` become removable filters. A requested size also selects in-stock items. Press Enter or Search to fill the sidebar controls with the interpreted filters. Price limits use the same inclusive range as the sidebar.
+
+Keyword results are available immediately. To add semantic ranking, run Ollama on the same machine, run `ollama pull embeddinggemma`, then set `SEARCH_EMBEDDINGS=true` in `.env` and restart. Multi-word searches can then match related catalog descriptions, such as `warm layer to put over my sweater` for the Boreal Puffer. The app sends queries and public catalog descriptions to Ollama on loopback. Keyword search and exact price and inventory filters continue to work if the model is unavailable. The first semantic result after a cold start can take several seconds while the model loads and indexes the catalog.
 
 ## Store administration
 
