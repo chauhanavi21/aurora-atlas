@@ -46,6 +46,10 @@ Type a name, feature, or description into the shop search. Phrases such as `unde
 
 Keyword results are available immediately. To add semantic ranking, run Ollama on the same machine, run `ollama pull embeddinggemma`, then set `SEARCH_EMBEDDINGS=true` in `.env` and restart. Multi-word searches can then match related catalog descriptions, such as `warm layer to put over my sweater` for the Boreal Puffer. The app sends queries and public catalog descriptions to Ollama on loopback. Keyword search and exact price and inventory filters continue to work if the model is unavailable. The first semantic result after a cold start can take several seconds while the model loads and indexes the catalog.
 
+## Product photography
+
+Browsers choose a size-appropriate WebP for catalog cards, thumbnails, and product pages. The gallery keeps the original for zoom. The smaller files are included in the repository and cached by content-addressed URL. If you update the bundled photos, install Pillow and run `python scripts/resize-photos.py` to regenerate the variants and `photo-variants.js`. Administrator uploads are served from their original files.
+
 ## Store administration
 
 Open **http://localhost:3000/admin.html** and use the private **.data/admin-credentials.txt** created during setup. This file contains the initial password; after changing it in the dashboard, use your new password. Customer accounts cannot access store management. Admin sessions expire after 12 hours, and every write requires a CSRF token and an allowed origin.

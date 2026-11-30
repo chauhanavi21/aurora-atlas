@@ -32,7 +32,7 @@ export function createApp(config = configuration(), dependencies = {}) {
   const rateLimits = new Map();
   const dummyHash = passwordHash('unavailable-account');
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg':'image/jpeg', '.png': 'image/png', '.webp':'image/webp', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2' };
-  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','api.js','search.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
+  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','photo-variants.js','api.js','search.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
   function send(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(value));
@@ -261,7 +261,8 @@ export function createApp(config = configuration(), dependencies = {}) {
       if (!filename.startsWith(root.endsWith(sep) ? root : root + sep) || path.split('/').some((part) => part.startsWith('.'))) throw new HttpError(404, 'Page not found.');
       let bytes;
       try { if (!(await stat(filename)).isFile()) throw new Error(); bytes = await readFile(filename); } catch { throw new HttpError(404, 'Page not found.'); }
-      res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'Cache-Control': path.startsWith('assets/') ? 'public, max-age=3600' : 'no-cache' });
+      const cache = /^assets\/photo-variants\/[a-f0-9]{20}\.webp$/.test(path) ? 'public, max-age=31536000, immutable' : path.startsWith('assets/') ? 'public, max-age=3600' : 'no-cache';
+      res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'Cache-Control': cache });
       res.end(req.method === 'HEAD' ? undefined : bytes);
     } catch (error) {
       if (!error.status) console.error('Request failed:', error.message);

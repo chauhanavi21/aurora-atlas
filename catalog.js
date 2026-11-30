@@ -2489,6 +2489,17 @@
     return images?.[view] || images?.[0] || `assets/photos/${product.id}-${color}-front.jpg`;
   };
   const productUrl = (product, color = product.colors[0]) => `product.html?id=${product.id}&color=${color}`;
-  if (typeof window !== 'undefined') window.AuroraCatalog = { products, catalog, colors, photo, productUrl };
+  function photoSrcset(path) {
+    const variants = window.AuroraPhotoVariants;
+    const name = path.startsWith('assets/photos/') ? path.slice('assets/photos/'.length) : '';
+    if (!variants || !Object.hasOwn(variants, name)) return '';
+    const [originalWidth, sizes] = variants[name];
+    return [...sizes.map(([width, hash]) => `/assets/photo-variants/${hash}.webp ${width}w`), `${path} ${originalWidth}w`].join(', ');
+  }
+  function photoAttributes(path, sizes) {
+    const srcset = photoSrcset(path);
+    return srcset ? `sizes="${sizes}" srcset="${srcset}" src="${path}"` : `src="${path}"`;
+  }
+  if (typeof window !== 'undefined') window.AuroraCatalog = { products, catalog, colors, photo, photoSrcset, photoAttributes, productUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = { products, colors };
 })();
