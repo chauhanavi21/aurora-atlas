@@ -293,5 +293,8 @@ export function createApp(config = configuration(), dependencies = {}) {
   const cleanup = setInterval(() => store.expireOrders(), 60000);
   cleanup.unref();
   server.on('close', () => { clearInterval(cleanup); store.close(); });
-  return { server, store, config };
+  const warmCatalogSearch = async () => {
+    if (config.searchEmbeddingModel) await semanticSearch(store.products());
+  };
+  return { server, store, config, warmCatalogSearch };
 }

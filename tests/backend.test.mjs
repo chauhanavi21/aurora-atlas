@@ -93,6 +93,8 @@ test('local embeddings add semantic matches, reuse cached vectors, and honor cur
   const c = app.client();
   const query = '/api/catalog-search?q=hands-free+carry+for+daily+commuting';
   assert.equal((await c.request('/api/products')).data.semanticSearch, true);
+  await app.warmCatalogSearch();
+  assert.equal(requests, 1);
   assert.deepEqual((await c.request(query)).data, { results: ['transit'], mode: 'semantic' });
   assert.equal(requests, 2);
   assert.deepEqual((await c.request(query + '&max=50')).data.results, []);
