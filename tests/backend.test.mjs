@@ -67,9 +67,11 @@ test('static files return validators and answer conditional requests without a r
 test('catalog search applies literal price and same-size inventory filters to keyword results', async (t) => {
   const app = await fixture(t);
   const c = app.client();
-  const phrase = new URLSearchParams({ q: 'fleece under $120 in medium' });
+  const phrase = new URLSearchParams({ q: 'fleece in medium under $120.' });
   assert.equal((await c.request('/api/products')).data.semanticSearch, false);
   assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data, { results: ['drift'], mode: 'keyword' });
+  const filterOnly = await c.request('/api/catalog-search?' + new URLSearchParams({ q: 'under $120 and in medium.' }));
+  assert.deepEqual(filterOnly.data, (await c.request('/api/catalog-search?max=120&size=M&stock=1')).data);
   app.store.db.prepare("UPDATE variants SET stock=0 WHERE product_id='drift' AND size='M'").run();
   assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data.results, []);
   assert.equal((await c.request('/api/catalog-search?min=80&max=40')).status, 400);
