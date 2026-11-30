@@ -29,7 +29,7 @@ export function createApp(config = configuration(), dependencies = {}) {
   const rateLimits = new Map();
   const dummyHash = passwordHash('unavailable-account');
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg':'image/jpeg', '.png': 'image/png', '.webp':'image/webp', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2' };
-  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','api.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
+  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','api.js','search.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
   function send(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(value));

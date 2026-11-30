@@ -10,6 +10,11 @@
   const { products, catalog, colors, photo, productUrl } = window.AuroraCatalog;
   const page = document.body.dataset.page || 'home';
   const params = new URLSearchParams(location.search);
+  const search = window.AuroraSearch;
+  const collectionIndex = search?.createIndex(products);
+  const shopSizes = page === 'shop' ? [...new Set(products.flatMap((product) => product.sizes))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
+  const shopFilterKeys = ['min', 'max', 'size', 'stock'];
+  const shopCards = new Map();
   const categories = { all: 'All equipment', outerwear: 'Outerwear', essentials: 'Essentials', bottoms: 'Bottoms', accessories: 'Accessories', footwear:'Footwear' };
   const money = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
   let activeFilter = Object.hasOwn(categories, params.get('category')) ? params.get('category') : 'all';
@@ -43,14 +48,17 @@
   const savingProducts = new Set();
   if(page==='shop') {
     $('.shop-categories').insertAdjacentHTML('afterend','<div class="collection-refinements"><label class="collection-check"><input type="checkbox" id="filter-saved">Saved products only</label><p class="saved-help">Save pieces with the heart button. Sign in to keep them across devices.</p></div>');
-    $('.collection-refinements').insertAdjacentHTML('afterbegin',`<fieldset class="price-refinement"><legend>Price (USD)</legend><div><label>From<input id="filter-min" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="0"></label><label>To<input id="filter-max" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Any"></label></div></fieldset><label class="size-refinement">Size<select id="filter-size"><option value="">All sizes</option>${[...new Set(products.flatMap((p)=>p.sizes))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map((size)=>`<option value="${escapeHtml(size)}">${escapeHtml(size)}</option>`).join('')}</select></label><label class="collection-check"><input type="checkbox" id="filter-stock">In stock only</label><p id="filter-error" class="filter-error" role="status" hidden></p><button id="clear-refinements" type="button" class="clear-refinements">Clear filters</button>`);
+    $('.collection-refinements').insertAdjacentHTML('afterbegin',`<fieldset class="price-refinement"><legend>Price (USD)</legend><div><label>From<input id="filter-min" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="0"></label><label>To<input id="filter-max" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Any"></label></div></fieldset><label class="size-refinement">Size<select id="filter-size"><option value="">All sizes</option>${shopSizes.map((size)=>`<option value="${escapeHtml(size)}">${escapeHtml(size)}</option>`).join('')}</select></label><label class="collection-check"><input type="checkbox" id="filter-stock">In stock only</label><p id="filter-error" class="filter-error" role="status" hidden></p><button id="clear-refinements" type="button" class="clear-refinements">Clear filters</button>`);
     for(const key of ['min','max']) {
-      const value=params.get(key),price=Number(value);
-      if(value && Number.isFinite(price) && price>=0 && price<=100000)$('#filter-'+key).value=value;
+      const value = params.get(key);
+      if (search.priceCents(value) !== null) $('#filter-'+key).value = value;
     }
     if([...$('#filter-size').options].some((option)=>option.value===params.get('size')))$('#filter-size').value=params.get('size');
     $('#filter-stock').checked=params.get('stock')==='1';
-    for(const key of ['min','max','size','stock'])$('#filter-'+key).addEventListener(['min','max'].includes(key)?'input':'change',renderCollection);
+    for (const key of shopFilterKeys) $('#filter-'+key).addEventListener(['min','max'].includes(key) ? 'input' : 'change', () => {
+      commitSearchFilters(key);
+      renderCollection();
+    });
     $('#filter-saved').checked=params.get('saved')==='1';
     $('#filter-saved').addEventListener('change',renderCollection);
   }
@@ -145,33 +153,92 @@
     product = htmlProduct(product);
     return `<article class="product-card"><a class="product-art photo-art" href="${productUrl(product)}" data-product="${product.id}" aria-label="View ${product.name}">${product.badge ? `<span class="product-badge ${product.id === 'drift' ? 'new' : ''}">${product.badge}</span>` : ''}<img src="${photo(product)}" alt="${product.name} in ${colors[product.colors[0]].name}, reference product photograph" width="1200" height="1600" loading="lazy"><span class="product-index">AA / ${String(products.findIndex((item)=>item.id === product.id) + 1).padStart(3, '0')}</span><span class="card-plus" aria-hidden="true">↗</span></a><div class="product-meta"><h3><a href="${productUrl(product)}">${product.name}</a></h3><span>${money(product.price)}</span></div><p class="product-type">${product.type}</p><div class="card-colors">${product.colors.map((color) => `<a href="${productUrl(product, color)}" style="--swatch:${colors[color].hex}" aria-label="${product.name} in ${colors[color].name}" title="${colors[color].name}"></a>`).join('')}<small>${product.colors.length} color${product.colors.length === 1 ? '' : 's'}</small></div></article>`;
   }
-  function syncShopUrl() {
-    if (page !== 'shop') return;
+  function commitSearchFilters(editedKey) {
+    const input = $('#product-search');
+    const { phrase, filters } = search.parseQuery(input.value, shopSizes);
+    for (const [key, value] of Object.entries(filters)) {
+      if (key === editedKey) continue;
+      const element = $('#filter-'+key);
+      if (key === 'stock') element.checked = value;
+      else element.value = value;
+    }
+    input.value = phrase;
+  }
+
+  function shopQuery() {
+    const { phrase, filters } = search.parseQuery($('#product-search').value, shopSizes);
+    for (const key of shopFilterKeys) {
+      const control = $('#filter-'+key);
+      filters[key] ??= key === 'stock' ? control.checked : control.value;
+    }
+    return { phrase, filters };
+  }
+
+  function syncSearchChips({ min, max, size, stock }) {
+    const chips = $('#search-filters');
+    const labels = { min: min && 'From ' + money(Number(min)), max: max && 'Up to ' + money(Number(max)), size: size && 'Size ' + size, stock: stock && 'In stock' };
+    const markup = Object.entries(labels).filter(([, label]) => label).map(([key, label]) => `<button type="button" data-remove-filter="${key}" aria-label="Remove ${escapeHtml(label)} filter">${escapeHtml(label)} <span aria-hidden="true">×</span></button>`).join('');
+    if (chips.dataset.markup !== markup) {
+      chips.innerHTML = markup;
+      chips.dataset.markup = markup;
+    }
+    chips.hidden = !markup;
+  }
+
+  function shopSearchParams(phrase, filters) {
     const query = new URLSearchParams();
     if (activeFilter !== 'all') query.set('category', activeFilter);
-    if ($('#filter-saved')?.checked) query.set('saved','1');
-    for(const key of ['min','max','size'])if($('#filter-'+key)?.value)query.set(key,$('#filter-'+key).value);
-    if($('#filter-stock')?.checked)query.set('stock','1');
-    const search = $('#product-search').value.trim();
-    if (search) query.set('q', search);
-    if ($('#product-sort').value !== 'featured') query.set('sort', $('#product-sort').value);
-    const url = new URL(location.href); url.search = query.toString();
-    history.replaceState(null, '', url);
+    for (const key of shopFilterKeys) if (filters[key]) query.set(key, key === 'stock' ? '1' : filters[key]);
+    if (phrase) query.set('q', phrase);
+    return query;
   }
+
+  function renderShopCards(grid, shown) {
+    const next = shown.map(({ id }) => id).join(',');
+    if (grid.dataset.results === next) return false;
+    grid.dataset.results = next;
+    const focused = document.activeElement;
+    for (const [index, product] of shown.entries()) {
+      let item = shopCards.get(product.id);
+      if (!item) {
+        const template = document.createElement('template');
+        template.innerHTML = card(product);
+        item = template.content.firstElementChild;
+        shopCards.set(product.id, item);
+      }
+      if (grid.children[index] !== item) grid.insertBefore(item, grid.children[index] || null);
+    }
+    while (grid.children.length > shown.length) grid.lastElementChild.remove();
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+    return true;
+  }
+
   function renderCollection() {
-    if (!$('#product-grid')) return;
-    const query = $('#product-search').value.trim().toLowerCase();
-    const min=$('#filter-min')?.value,max=$('#filter-max')?.value,size=$('#filter-size')?.value || '',inStock=$('#filter-stock')?.checked;
-    const minCents=min?Math.round(Number(min)*100):0,maxCents=max?Math.round(Number(max)*100):Infinity;
-    const invalidPrice=(key)=>{
-      const control=$('#filter-'+key);if(!control)return false;
-      const value=Number(control.value);
-      return control.validity.badInput || (control.value!=='' && (!Number.isFinite(value) || value<0 || value>100000 || Math.abs(value*100-Math.round(value*100))>0.000001));
-    };
-    const valid=!['min','max'].some(invalidPrice) && minCents<=maxCents;
-    if($('#filter-error')) {$('#filter-error').hidden=valid;$('#filter-error').textContent='Enter a valid price range with a maximum at least as high as the minimum.';}
-    const visible = products.filter((product) => valid && (activeFilter === 'all' || product.category === activeFilter) && `${product.name} ${product.type} ${product.category}`.toLowerCase().includes(query) && (!$('#filter-saved')?.checked || isSaved(product.id)) && Math.round(product.price*100)>=minCents && Math.round(product.price*100)<=maxCents && (!size || product.sizes.includes(size)) && (!inStock || product.variants?.some((variant)=>(!size || variant.size===size) && variant.stock>0)));
+    const grid = $('#product-grid');
+    if (!grid) return;
     const sort = $('#product-sort')?.value;
+    let query, visible;
+    if (page === 'shop') {
+      const { phrase, filters } = shopQuery();
+      query = phrase;
+      const min = search.priceCents(filters.min), max = search.priceCents(filters.max);
+      const valid = ['min','max'].every((key) => !$('#filter-'+key).validity.badInput && (!filters[key] || search.priceCents(filters[key]) !== null)) && (min === null || max === null || min <= max);
+      const savedOnly = $('#filter-saved').checked;
+      $('#filter-error').hidden = valid;
+      $('#filter-error').textContent = 'Enter a valid price range with a maximum at least as high as the minimum.';
+      syncSearchChips(filters);
+      visible = valid ? search.keywordResults(collectionIndex, phrase).filter((product) => search.matchesFilters(product, { ...filters, min, max, category: activeFilter })) : [];
+      if (savedOnly) visible = visible.filter((product) => isSaved(product.id));
+      const url = new URL(location.href);
+      const next = shopSearchParams(phrase, filters);
+      if (savedOnly) next.set('saved', '1');
+      if (sort !== 'featured') next.set('sort', sort);
+      url.search = next.toString();
+      if (url.href !== location.href) history.replaceState(null, '', url);
+    } else {
+      query = $('#product-search').value.trim().toLowerCase();
+      visible = products.filter((product) => (activeFilter === 'all' || product.category === activeFilter) && `${product.name} ${product.type} ${product.category}`.toLowerCase().includes(query));
+    }
     if (sort === 'price-low') visible.sort((a, b) => a.price - b.price);
     if (sort === 'price-high') visible.sort((a, b) => b.price - a.price);
     if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
@@ -179,11 +246,16 @@
     const shown = page === 'home'
       ? (activeFilter === 'all' && !query ? homeEdit : visible.slice(0, 4))
       : visible;
-    $('#product-grid').innerHTML = shown.map(card).join('');
-    syncSavedButtons();
+    if (page === 'shop') {
+      if (renderShopCards(grid, shown)) syncSavedButtons();
+    } else {
+      grid.innerHTML = shown.map(card).join('');
+      syncSavedButtons();
+    }
     $('#no-results').hidden = visible.length > 0;
     const preview = shown.length < visible.length ? `${shown.length} of ` : '';
-    $('.collection-count').textContent = `${preview}${visible.length} considered essential${visible.length === 1 ? '' : 's'}`;
+    const count = `${preview}${visible.length} considered essential${visible.length === 1 ? '' : 's'}`;
+    if ($('.collection-count').textContent !== count) $('.collection-count').textContent = count;
     if ($('#results-title')) $('#results-title').textContent = $('#filter-saved')?.checked ? 'Saved products' : categories[activeFilter];
     if ($('#view-all')) {
       const queryParams = new URLSearchParams();
@@ -200,11 +272,36 @@
       link.classList.toggle('active', active);
       if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     });
-    syncShopUrl();
   }
   if ($('#product-search')) {
-    $('#product-search').value = params.get('q') || '';
-    $('#product-search').addEventListener('input', renderCollection);
+    $('#product-search').value = (params.get('q') || '').slice(0, search?.queryLimit || 160);
+    $('#product-search').addEventListener('input', (event) => {
+      if (!event.isComposing) renderCollection();
+    });
+    $('#product-search').addEventListener('compositionend', renderCollection);
+  }
+  $('#shop-search-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    commitSearchFilters();
+    renderCollection();
+    animateResults();
+  });
+  $('#search-filters')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-remove-filter]');
+    if (!button) return;
+    const key = button.dataset.removeFilter;
+    commitSearchFilters(key);
+    if (key === 'stock') $('#filter-stock').checked = false;
+    else $('#filter-'+key).value = '';
+    renderCollection();
+    ($('#search-filters button') || $('#product-search')).focus({ preventScroll: true });
+    animateResults();
+  });
+
+  function animateResults() {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      $('#product-grid').animate?.([{ opacity: 0.85 }, { opacity: 1 }], { duration: 140 });
+    }
   }
   if ($('#product-sort')) {
     const requestedSort = params.get('sort');
@@ -218,6 +315,7 @@
     return [...similar.slice(0, 2), ...complementary, ...similar.slice(2)].slice(0, 3);
   }
   function clearRefinements() {
+    commitSearchFilters();
     for(const key of ['min','max','size'])if($('#filter-'+key))$('#filter-'+key).value='';
     for(const key of ['stock','saved'])if($('#filter-'+key))$('#filter-'+key).checked=false;
   }
