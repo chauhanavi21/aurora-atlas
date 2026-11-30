@@ -12,6 +12,7 @@ import { passwordHash } from '../server/store.mjs';
 
 const { Window } = await import(process.argv[2] ? pathToFileURL(resolve(process.argv[2])).href : 'happy-dom');
 const catalogCode = await readFile('catalog.js', 'utf8');
+const searchCode = await readFile('search.js', 'utf8');
 const mainCode = await readFile('main.js', 'utf8');
 const apiCode = await readFile('api.js', 'utf8');
 const state = new Map();
@@ -55,6 +56,7 @@ async function load(path) {
     } finally { pending--; }
   };
   window.eval(catalogCode);
+  if ($('script[src="search.js"]')) window.eval(searchCode);
   window.eval(apiCode);
   await window.AuroraAPI.ready;
   await window.eval(mainCode);
@@ -201,6 +203,25 @@ try {
   app.store.db.prepare('UPDATE variants SET stock=? WHERE product_id=? AND size=?').run(coreStock[0].stock,'core','M');
   await load('shop.html?size=invalid&min=-5');assert.equal($('#filter-size').value,'');assert.equal($('#filter-min').value,'');
   console.log('Saved products, combined price/size/stock filters, shared URLs, invalid ranges, and clearing filters passed.');
+  input('#product-search', 'a soft zip-up layer under $120 in medium');
+  assert($('#product-grid [data-product="drift"]'));
+  const driftCard = $('#product-grid [data-product="drift"]');
+  assert.deepEqual($$('#search-filters button').map((button) => button.dataset.removeFilter), ['max', 'size', 'stock']);
+  await click('.shop-search-submit');
+  assert.equal($('#product-search').value, 'a soft zip-up layer');
+  assert.equal($('#filter-size').value, 'M');
+  assert.equal($('#filter-stock').checked, true);
+  assert.equal($('#product-grid [data-product="drift"]'), driftCard, 'Submitting must reuse already-loaded product photos');
+  const searchUrl = window.location.pathname + window.location.search;
+  await load(searchUrl);
+  assert($('#product-grid [data-product="drift"]'));
+  await click('[data-remove-filter="max"]');
+  assert.equal($('#filter-max').value, '');
+  assert.equal(new URLSearchParams(window.location.search).has('max'), false);
+  await click('#clear-refinements');
+  assert.equal($('#search-filters').hidden, true);
+  assert.equal($('#product-search').value, 'a soft zip-up layer');
+  console.log('Natural-language ranking, removable search filters, and shared search URLs passed.');
   await load('product.html?id=boreal&color=teal');
   assert.equal(document.title, 'Boreal Puffer — Aurora Atlas');
   assert.equal($('#detail-color-name').textContent, 'Deep teal');
@@ -274,7 +295,8 @@ try {
   assert.equal($('#product-search').value, 'trousers');
   assert.equal($('#product-sort').value, 'price-low');
   assert.equal($('#results-title').textContent, 'Bottoms');
-  assert.equal($$('#product-grid .product-card').length, 2);
+  assert.equal($$('#product-grid .product-card').length, 3);
+  assert($('#product-grid [data-product="horizon"]'), 'Trousers in the product description should match');
   assert.equal($('#product-grid h3').textContent, 'Traverse Easy Trousers');
   await load('product.html?id=polar&color=missing');
   assert.equal($('#detail-color-name').textContent, colors[products.find((product) => product.id === 'polar').colors[0]].name);

@@ -6,6 +6,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { openStore, HttpError, passwordMatchesAsync, passwordHash, email, text, integer } from './store.mjs';
 import { createAuthentication, publicCustomer } from './auth.mjs';
 import { createManagement } from './management.mjs';
+import { createSemanticSearch, rankCatalog } from './semantic-search.mjs';
+import search from '../search.js';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export function configuration(env = process.env) {
@@ -20,7 +22,8 @@ export function configuration(env = process.env) {
     stripeSecret: env.STRIPE_SECRET_KEY || '', stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
     stripeEnabled: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET), supportEmail: env.SUPPORT_EMAIL || '',
     localPasswordRecovery: env.NODE_ENV !== 'production' && env.AUTH_LOCAL_RECOVERY !== 'false',
-    authOutboxPath: resolve(root, '.data/mail-outbox'), uploadsPath: resolve(root,'.data/uploads')
+    authOutboxPath: resolve(root, '.data/mail-outbox'), uploadsPath: resolve(root,'.data/uploads'),
+    searchEmbeddingModel: env.SEARCH_EMBEDDINGS === 'true' ? 'embeddinggemma' : ''
   };
 }
 export function createApp(config = configuration(), dependencies = {}) {
@@ -29,7 +32,7 @@ export function createApp(config = configuration(), dependencies = {}) {
   const rateLimits = new Map();
   const dummyHash = passwordHash('unavailable-account');
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg':'image/jpeg', '.png': 'image/png', '.webp':'image/webp', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2' };
-  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','api.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
+  const publicFiles = new Set(['index.html','shop.html','product.html','checkout.html','order.html','admin.html','login.html','signup.html','account.html','forgot-password.html','reset-password.html','auth.js','auth.css','auth-validation.js','catalog.js','api.js','search.js','main.js','scene.js','checkout.js','order.js','admin.js','admin.css','style.css','pages.css','commerce.css','favicon.svg']);
   function send(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(value));
@@ -79,6 +82,7 @@ export function createApp(config = configuration(), dependencies = {}) {
   }
   const authentication = createAuthentication({ store, config, send, cookie, body, limit, dummyHash, dependencies });
   const management = createManagement({ store, config, root, send, body, cookie, limit, authentication });
+  const semanticSearch = createSemanticSearch(config.searchEmbeddingModel, dependencies.fetchEmbeddings);
   async function stripeCheckout(row) {
     if (row.status !== 'awaiting_payment') throw new HttpError(409, 'This checkout is no longer awaiting payment.');
     const data = new URLSearchParams({ mode: 'payment', success_url: `${config.publicUrl}/order.html?id=${row.id}`, cancel_url: `${config.publicUrl}/checkout.html?resume=${row.id}`, customer_email: JSON.parse(row.customer).email, client_reference_id: row.id, 'metadata[order_id]': row.id });
@@ -123,7 +127,23 @@ export function createApp(config = configuration(), dependencies = {}) {
   async function api(req, res, url) {
     const path = url.pathname;
     if (path === '/api/health' && req.method === 'GET') return send(res, 200, { status: 'ok' });
-    if (path === '/api/products' && req.method === 'GET') return send(res, 200, { products: store.products(), colors: store.colors });
+    if (path === '/api/products' && req.method === 'GET') return send(res, 200, { products: store.products(), colors: store.colors, semanticSearch: Boolean(config.searchEmbeddingModel) });
+    if (path === '/api/catalog-search' && req.method === 'GET') {
+      limit(req, 'catalog-search', 90);
+      const query = text(url.searchParams.get('q') || '', 'search phrase', 0, search.queryLimit);
+      const products = store.products();
+      const { phrase, filters } = search.parseQuery(query, [...new Set(products.flatMap((product) => product.sizes))]);
+      for (const key of ['min', 'max', 'size']) if (url.searchParams.has(key)) filters[key] = url.searchParams.get(key);
+      const min = search.priceCents(filters.min), max = search.priceCents(filters.max);
+      if ((filters.min && min === null) || (filters.max && max === null) || (min !== null && max !== null && min > max)) throw new HttpError(400, 'Enter a valid price range.');
+      const category = text(url.searchParams.get('category') || 'all', 'category', 1, 20);
+      const size = text(filters.size || '', 'size', 0, 12);
+      const stock = filters.stock || url.searchParams.get('stock') === '1';
+      const similarity = await semanticSearch(products, phrase);
+      // Stock and publication may have changed while Ollama ranked the query.
+      const candidates = (similarity ? store.products() : products).filter((product) => search.matchesFilters(product, { category, min, max, size, stock }));
+      return send(res, 200, rankCatalog(candidates, phrase, similarity));
+    }
     if (path.startsWith('/api/products/') && req.method === 'GET') {
       const product = store.products().find((product) => product.id === path.slice(14));
       if (!product) throw new HttpError(404, 'Product not found.');

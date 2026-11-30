@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="pages.css">
   <script defer src="catalog.js"></script>
   <script defer src="api.js"></script>
+  <script defer src="search.js"></script>
   <script defer src="main.js"></script>
 </head>
 <body data-page="shop">
@@ -22,7 +23,23 @@
     <section class="shop-intro section-wrap" aria-labelledby="shop-heading"><div><p class="eyebrow"><span class="status-dot"></span> THE EVERYDAY EQUIPMENT EDIT / VOL. 03</p><h1 id="shop-heading">Good equipment.<br>Great possibilities<span class="accent">.</span></h1></div><div class="shop-intro-note"><span class="intro-symbol" aria-hidden="true">✳</span><p>For the morning commute.<br>The weekend away.<br>And everything in between.</p><span><span data-catalog-total></span> PIECES. ENDLESS POSSIBILITIES.</span></div></section>
     <section class="shop-layout section-wrap" aria-label="Shop the collection">
       <aside class="shop-sidebar"><p class="eyebrow">FIND YOUR EVERYDAY</p><h2>Shop by purpose</h2><div class="shop-categories" role="group" aria-label="Filter collection"><button data-filter="all" class="selected" aria-pressed="true">All equipment <span data-category-count="all"></span></button><button data-filter="outerwear" aria-pressed="false">Outerwear <span data-category-count="outerwear"></span></button><button data-filter="essentials" aria-pressed="false">Essentials <span data-category-count="essentials"></span></button><button data-filter="bottoms" aria-pressed="false">Bottoms <span data-category-count="bottoms"></span></button><button data-filter="accessories" aria-pressed="false">Accessories <span data-category-count="accessories"></span></button></div><div class="sidebar-note"><span aria-hidden="true">↗</span><h3>Less, but further.</h3><p>A considered collection.<br>A little more outside.</p><a href="index.html#our-world">Our point of view ↗</a></div></aside>
-      <div class="shop-results"><div class="shop-toolbar"><div class="shop-search"><label class="sr-only" for="product-search">Search the collection</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" id="product-search" placeholder="Find your next essential" autocomplete="off"></div><label class="sort-control"><span>Sort by</span><select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label></div><div class="results-heading"><h2 id="results-title">All equipment</h2><span class="collection-count" aria-live="polite"></span></div><div id="product-grid" class="product-grid shop-product-grid"></div><div id="no-results" class="no-results" hidden><span aria-hidden="true">↗</span><h3>No equipment on this trail.</h3><p>Try a different search or take a look at the full collection.</p><button id="reset-collection" class="button button-lime">Explore all equipment <span>↗</span></button></div><div class="end-of-collection"><span>THOUGHTFULLY MADE. READY TO GO.</span><span>YOU'VE SEEN THE WHOLE EDIT. ↓</span></div></div>
+      <div class="shop-results">
+        <div class="shop-toolbar">
+          <form id="shop-search-form" class="shop-search" role="search">
+            <label class="sr-only" for="product-search">Search the collection</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+            <input type="search" id="product-search" placeholder="Try fleece under $120 in medium" maxlength="160" autocomplete="off">
+            <button type="submit" class="shop-search-submit">Search</button>
+          </form>
+          <label class="sort-control"><span>Sort by</span><select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label>
+        </div>
+        <div id="search-filters" class="search-filters" role="group" aria-label="Applied search filters" hidden></div>
+        <div class="results-heading"><h2 id="results-title">All equipment</h2><span class="collection-count" aria-live="polite"></span></div>
+        <div id="product-grid" class="product-grid shop-product-grid"></div>
+        <p id="search-status" class="search-status" role="status" hidden>Looking for related products…</p>
+        <div id="no-results" class="no-results" hidden><span aria-hidden="true">↗</span><h3>No equipment on this trail.</h3><p>Try a different search or take a look at the full collection.</p><button id="reset-collection" class="button button-lime">Explore all equipment <span>↗</span></button></div>
+        <div class="end-of-collection"><span>THOUGHTFULLY MADE. READY TO GO.</span><span>YOU'VE SEEN THE WHOLE EDIT. ↓</span></div>
+      </div>
     </section>
     <section class="shop-bottom-note section-wrap"><span aria-hidden="true">✳</span><div><h2>Your next chapter starts outside.</h2><p>Thoughtful layers. Everyday possibility. Find your way out there.</p></div><a href="index.html#our-world" class="text-link">Explore our world <span>↗</span></a></section>
   </main>

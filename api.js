@@ -5,7 +5,7 @@
   api.request = async (path, options = {}) => {
     const method = options.method || 'GET';
     const response = await fetch(path, {
-      method, credentials: 'same-origin', signal: AbortSignal.timeout(20000),
+      method, credentials: 'same-origin', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: { ...(method !== 'GET' ? { 'Content-Type': 'application/json', 'X-CSRF-Token': api.csrfToken } : {}) },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
     });

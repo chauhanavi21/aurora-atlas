@@ -49,6 +49,51 @@ test('public catalog and static files are served without exposing source, secret
   }
   for (const path of ['/checkout.html','/order.html','/admin.html','/api.js','/commerce.css','/assets/photos/core-obsidian-front.jpg']) assert.equal((await c.request(path)).status,200,path);
 });
+test('catalog search applies literal price and same-size inventory filters to keyword results', async (t) => {
+  const app = await fixture(t);
+  const c = app.client();
+  const phrase = new URLSearchParams({ q: 'fleece under $120 in medium' });
+  assert.equal((await c.request('/api/products')).data.semanticSearch, false);
+  assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data, { results: ['drift'], mode: 'keyword' });
+  app.store.db.prepare("UPDATE variants SET stock=0 WHERE product_id='drift' AND size='M'").run();
+  assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data.results, []);
+  assert.equal((await c.request('/api/catalog-search?min=80&max=40')).status, 400);
+  assert.equal((await c.request('/api/catalog-search?q=' + 'a'.repeat(161))).status, 400);
+});
+test('local embeddings add semantic matches, reuse cached vectors, and honor current publication and stock', async (t) => {
+  let requests = 0;
+  const app = await fixture(t, { searchEmbeddingModel: 'embeddinggemma' }, {
+    async fetchEmbeddings(url, options) {
+      assert.equal(url, 'http://127.0.0.1:11434/api/embed');
+      const { input, dimensions, model } = JSON.parse(options.body);
+      assert.equal(model, 'embeddinggemma');
+      requests++;
+      return Response.json({ embeddings: input.map((value) => {
+        const vector = Array(dimensions).fill(0);
+        vector[/^(?:title: Transit Crossbody|task: )/.test(value) ? 0 : 1] = 1;
+        return vector;
+      }) });
+    }
+  });
+  const c = app.client();
+  const query = '/api/catalog-search?q=hands-free+carry+for+daily+commuting';
+  assert.equal((await c.request('/api/products')).data.semanticSearch, true);
+  assert.deepEqual((await c.request(query)).data, { results: ['transit'], mode: 'semantic' });
+  assert.equal(requests, 2);
+  assert.deepEqual((await c.request(query + '&max=50')).data.results, []);
+  app.store.db.prepare("UPDATE variants SET stock=0 WHERE product_id='transit'").run();
+  assert.deepEqual((await c.request(query + '&stock=1')).data.results, []);
+  app.store.db.prepare("UPDATE products SET active=0 WHERE id='transit'").run();
+  assert.deepEqual((await c.request(query)).data.results, []);
+  assert.equal(requests, 2);
+});
+test('unavailable embeddings fall back to keyword search', async (t) => {
+  const app = await fixture(t, { searchEmbeddingModel: 'embeddinggemma' }, {
+    fetchEmbeddings: async () => new Response(null, { status: 503 })
+  });
+  const c = app.client();
+  assert.deepEqual((await c.request('/api/catalog-search?q=Drift+Fleece')).data, { results: ['drift'], mode: 'keyword' });
+});
 test('guest sessions, CSRF, origin checks and cart versions protect writes', async (t) => {
   const app = await fixture(t); const c=app.client();
   const session=await c.init();
