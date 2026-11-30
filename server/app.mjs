@@ -37,6 +37,27 @@ export function createApp(config = configuration(), dependencies = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(value));
   }
+  async function fileResponse(req, res, filename, cache, missing) {
+    let info;
+    try { info = await stat(filename); }
+    catch { throw new HttpError(404, missing); }
+    if (!info.isFile()) throw new HttpError(404, missing);
+    const etag = `W/"${info.size.toString(16)}-${info.mtimeMs.toString(16)}"`;
+    const headers = { 'Content-Type': mime[extname(filename)] || 'application/octet-stream', 'Cache-Control': cache, ETag: etag };
+    const tags = req.headers['if-none-match']?.split(',').map((tag) => tag.trim().replace(/^W\//, ''));
+    if (tags?.includes('*') || tags?.includes(etag.slice(2))) {
+      res.writeHead(304, headers).end();
+      return;
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, { ...headers, 'Content-Length': info.size }).end();
+      return;
+    }
+    let bytes;
+    try { bytes = await readFile(filename); }
+    catch { throw new HttpError(404, missing); }
+    res.writeHead(200, { ...headers, 'Content-Length': bytes.length }).end(bytes);
+  }
   function limit(req, key, max, duration = 60000) {
     const id = `${req.socket.remoteAddress}:${key}`;
     const now = (dependencies.now || Date.now)();
@@ -156,7 +177,10 @@ export function createApp(config = configuration(), dependencies = {}) {
     }
     if (path === '/api/session') limit(req, 'session', 90);
     const current = session(req, res, path === '/api/session' && req.method === 'GET');
-    if (path === '/api/session' && req.method === 'GET') return send(res, 200, { csrfToken: current.csrf, admin: Boolean(current.admin_id), user: publicCustomer(authentication.customer(current)), savedProducts:store.savedProducts(current), settings: settings() });
+    if (path === '/api/session' && req.method === 'GET') {
+      const cart = url.searchParams.get('cart') === '1' ? store.cart(current.id) : undefined;
+      return send(res, 200, { csrfToken: current.csrf, admin: Boolean(current.admin_id), user: publicCustomer(authentication.customer(current)), savedProducts: store.savedProducts(current), settings: settings(), cart });
+    }
     if (!['GET','HEAD'].includes(req.method)) protect(req, current);
     if (path === '/api/saved-products' && req.method === 'GET') return send(res,200,{savedProducts:store.savedProducts(current)});
     const savedPath = /^\/api\/saved-products\/([a-z0-9-]{2,64})$/.exec(path);
@@ -251,19 +275,13 @@ export function createApp(config = configuration(), dependencies = {}) {
       let path;
       try { path = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'; } catch { throw new HttpError(400, 'Invalid URL.'); }
       if (path.startsWith('media/') && management.mediaName.test(path.slice(6))) {
-        let bytes;
-        try { bytes = await readFile(resolve(config.uploadsPath,path.slice(6))); } catch { throw new HttpError(404,'Photo not found.'); }
-        res.writeHead(200,{'Content-Type':mime[extname(path)],'Cache-Control':'public, max-age=86400'});
-        res.end(req.method === 'HEAD' ? undefined : bytes); return;
+        return await fileResponse(req, res, resolve(config.uploadsPath, path.slice(6)), 'public, max-age=86400', 'Photo not found.');
       }
       if (!publicFiles.has(path) && !/^(assets|vendor)\/[a-zA-Z0-9_./-]+$/.test(path)) throw new HttpError(404, 'Page not found.');
       const filename = resolve(root, path);
       if (!filename.startsWith(root.endsWith(sep) ? root : root + sep) || path.split('/').some((part) => part.startsWith('.'))) throw new HttpError(404, 'Page not found.');
-      let bytes;
-      try { if (!(await stat(filename)).isFile()) throw new Error(); bytes = await readFile(filename); } catch { throw new HttpError(404, 'Page not found.'); }
       const cache = /^assets\/photo-variants\/[a-f0-9]{20}\.webp$/.test(path) ? 'public, max-age=31536000, immutable' : path.startsWith('assets/') ? 'public, max-age=3600' : 'no-cache';
-      res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream', 'Cache-Control': cache });
-      res.end(req.method === 'HEAD' ? undefined : bytes);
+      await fileResponse(req, res, filename, cache, 'Page not found.');
     } catch (error) {
       if (!error.status) console.error('Request failed:', error.message);
       if (!res.headersSent) send(res, error.status || 500, { error: error.status ? error.message : 'The server could not complete this request.', ...(error.details || {}) });
