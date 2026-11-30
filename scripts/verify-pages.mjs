@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp, configuration } from '../server/app.mjs';
 import { passwordHash } from '../server/store.mjs';
@@ -13,6 +14,7 @@ import { passwordHash } from '../server/store.mjs';
 const { Window } = await import(process.argv[2] ? pathToFileURL(resolve(process.argv[2])).href : 'happy-dom');
 const catalogCode = await readFile('catalog.js', 'utf8');
 const searchCode = await readFile('search.js', 'utf8');
+const photoVariantsCode = await readFile('photo-variants.js', 'utf8');
 const mainCode = await readFile('main.js', 'utf8');
 const apiCode = await readFile('api.js', 'utf8');
 const state = new Map();
@@ -57,6 +59,7 @@ async function load(path) {
   };
   window.eval(catalogCode);
   if ($('script[src="search.js"]')) window.eval(searchCode);
+  if ($('script[src="photo-variants.js"]')) window.eval(photoVariantsCode);
   window.eval(apiCode);
   await window.AuroraAPI.ready;
   await window.eval(mainCode);
@@ -114,6 +117,16 @@ try {
   const sources = [...JSON.parse(await readFile('assets/photos/sources.json','utf8')),...JSON.parse(await readFile('assets/photos/sample-sources.json','utf8'))];
   assert.equal(sources.length, totalPhotos);
   assert.equal(new Set(sources.map((source) => source.file)).size, totalPhotos);
+  const responsivePhotos = window.AuroraPhotoVariants;
+  for (const { file } of sources) {
+    const [width, variants] = responsivePhotos[file];
+    assert(variants.length > 0);
+    for (const [size, hash] of variants) {
+      assert(size < width);
+      const bytes = await readFile(`assets/photo-variants/${hash}.webp`);
+      assert.equal(createHash('sha256').update(bytes).digest('hex').slice(0, 20), hash);
+    }
+  }
   for (const file of ['style.css', 'pages.css', 'commerce.css', 'auth.css', 'admin.css']) {
     const stylesheet = new window.CSSStyleSheet();
     stylesheet.replaceSync(await readFile(file, 'utf8'));
@@ -137,7 +150,16 @@ try {
   await load('shop.html?category=outerwear');
   assert.equal($$('#product-grid .product-card').length, products.filter((product) => product.category === 'outerwear').length);
   assert.equal($('#results-title').textContent, 'Outerwear');
+  const featuredPhoto = $('#product-grid img');
+  assert.equal(featuredPhoto.getAttribute('fetchpriority'), 'high');
+  const firstVariant = featuredPhoto.srcset.split(' ')[0];
+  assert.match(firstVariant, /^\/assets\/photo-variants\/[a-f0-9]{20}\.webp$/);
+  const optimized = await fetch(origin + firstVariant);
+  assert.equal(optimized.status, 200);
+  assert.match(optimized.headers.get('cache-control'), /immutable/);
+  assert((await optimized.arrayBuffer()).byteLength < (await readFile(featuredPhoto.getAttribute('src'))).byteLength);
   await click('[data-filter="all"]');
+  assert.equal($$('#product-grid img').at(-1).loading, 'lazy');
   input('#product-sort', 'price-low', 'change');
   assert.equal($('#product-grid h3').textContent, [...products].sort((a, b) => a.price - b.price)[0].name);
   input('#product-sort', 'price-high', 'change');
@@ -226,6 +248,8 @@ try {
   assert.equal(document.title, 'Boreal Puffer — Aurora Atlas');
   assert.equal($('#detail-color-name').textContent, 'Deep teal');
   assert.match($('#detail-image').src, /boreal-teal-front.jpg/);
+  assert.match($('#detail-image').srcset, /800w/);
+  assert.equal($('#zoom-image').getAttribute('src'), null, 'The full-size zoom photo loads when opened');
   assert.equal($('script[src="vendor/three.min.js"]'), null);
   await click('[data-gallery-index="1"]');
   assert.equal($('#detail-image').dataset.view, '1');

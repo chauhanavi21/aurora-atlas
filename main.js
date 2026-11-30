@@ -7,7 +7,7 @@
   const $$ = (selector) => [...document.querySelectorAll(selector)];
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g,(char)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const htmlProduct = (product) => ({ ...product, ...Object.fromEntries(['name','type','badge','description','details','fit','care'].map((key)=>[key,escapeHtml(product[key] || '')])), features:product.features.map(escapeHtml), gallery:product.gallery.map(escapeHtml) });
-  const { products, catalog, colors, photo, productUrl } = window.AuroraCatalog;
+  const { products, catalog, colors, photo, photoSrcset, photoAttributes, productUrl } = window.AuroraCatalog;
   const page = document.body.dataset.page || 'home';
   const params = new URLSearchParams(location.search);
   const search = window.AuroraSearch;
@@ -17,7 +17,14 @@
   const shopCards = new Map();
   let semanticKey = '', semanticTimer, semanticController, semanticResults, semanticPending = false;
   const categories = { all: 'All equipment', outerwear: 'Outerwear', essentials: 'Essentials', bottoms: 'Bottoms', accessories: 'Accessories', footwear:'Footwear' };
-  const money = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format;
+  const catalogPositions = new Map(products.map(({ id }, index) => [id, String(index + 1).padStart(3, '0')]));
+  const cardSizes = {
+    shop: '(max-width: 760px) 43vw, (max-width: 1100px) calc(46vw - 112px), (max-width: 1500px) calc(46vw - 137px), calc(46vw - 160px)',
+    product: '(max-width: 760px) 43vw, 30vw',
+    home: '(max-width: 760px) 43vw, 23vw'
+  };
+  const gallerySizes = '(max-width: 760px) 88vw, (max-width: 1100px) 44vw, 48vw';
   let activeFilter = Object.hasOwn(categories, params.get('category')) ? params.get('category') : 'all';
   let selectedProduct = null, selectedColor = null, selectedSize = null, galleryIndex = 0, toastTimer;
 
@@ -150,9 +157,10 @@
     $('#info-body').innerHTML = body;
     $('#info-dialog').showModal();
   }
-  function card(product) {
+  function card(product, index = -1) {
     product = htmlProduct(product);
-    return `<article class="product-card"><a class="product-art photo-art" href="${productUrl(product)}" data-product="${product.id}" aria-label="View ${product.name}">${product.badge ? `<span class="product-badge ${product.id === 'drift' ? 'new' : ''}">${product.badge}</span>` : ''}<img src="${photo(product)}" alt="${product.name} in ${colors[product.colors[0]].name}, reference product photograph" width="1200" height="1600" loading="lazy"><span class="product-index">AA / ${String(products.findIndex((item)=>item.id === product.id) + 1).padStart(3, '0')}</span><span class="card-plus" aria-hidden="true">↗</span></a><div class="product-meta"><h3><a href="${productUrl(product)}">${product.name}</a></h3><span>${money(product.price)}</span></div><p class="product-type">${product.type}</p><div class="card-colors">${product.colors.map((color) => `<a href="${productUrl(product, color)}" style="--swatch:${colors[color].hex}" aria-label="${product.name} in ${colors[color].name}" title="${colors[color].name}"></a>`).join('')}<small>${product.colors.length} color${product.colors.length === 1 ? '' : 's'}</small></div></article>`;
+    const firstRow = page === 'shop' && index >= 0 && index < 2;
+    return `<article class="product-card"><a class="product-art photo-art" href="${productUrl(product)}" data-product="${product.id}" aria-label="View ${product.name}">${product.badge ? `<span class="product-badge ${product.id === 'drift' ? 'new' : ''}">${product.badge}</span>` : ''}<img ${photoAttributes(photo(product), cardSizes[page])} alt="${product.name} in ${colors[product.colors[0]].name}, reference product photograph" width="1200" height="1600" loading="${firstRow ? 'eager' : 'lazy'}" decoding="async"${firstRow && index === 0 ? ' fetchpriority="high"' : ''}><span class="product-index">AA / ${catalogPositions.get(product.id)}</span><span class="card-plus" aria-hidden="true">↗</span></a><div class="product-meta"><h3><a href="${productUrl(product)}">${product.name}</a></h3><span>${money(product.price)}</span></div><p class="product-type">${product.type}</p><div class="card-colors">${product.colors.map((color) => `<a href="${productUrl(product, color)}" style="--swatch:${colors[color].hex}" aria-label="${product.name} in ${colors[color].name}" title="${colors[color].name}"></a>`).join('')}<small>${product.colors.length} color${product.colors.length === 1 ? '' : 's'}</small></div></article>`;
   }
   function commitSearchFilters(editedKey) {
     const input = $('#product-search');
@@ -224,7 +232,7 @@
       let item = shopCards.get(product.id);
       if (!item) {
         const template = document.createElement('template');
-        template.innerHTML = card(product);
+        template.innerHTML = card(product, index);
         item = template.content.firstElementChild;
         shopCards.set(product.id, item);
       }
@@ -366,7 +374,7 @@
     const p = htmlProduct(selectedProduct);
     $('#product-content').innerHTML = `
       <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="index.html">Home</a><span aria-hidden="true">/</span><a href="shop.html">All equipment</a><span aria-hidden="true">/</span><a href="shop.html?category=${p.category}">${categories[p.category]}</a><span aria-hidden="true">/</span><span>${p.name}</span></nav>
-      <section class="product-layout" aria-labelledby="detail-title"><div class="product-gallery"><div class="gallery-photo"><span class="gallery-badge">${p.badge || 'THE EVERYDAY EDIT'}</span><button id="gallery-zoom" aria-label="Enlarge product photo"><img id="detail-image" src="${photo(p, selectedColor)}" alt="${p.name} in ${colors[selectedColor].name}, full view" width="1200" height="1600" fetchpriority="high"></button><span class="gallery-photo-index" id="gallery-count">01 / 03</span><span class="zoom-hint" aria-hidden="true">+ CLICK TO GET CLOSER</span></div><div class="gallery-controls"><div id="gallery-thumbnails" class="gallery-thumbnails" role="group" aria-label="Product photo gallery">${p.gallery.map((label, index) => `<button data-gallery-index="${index}" class="${index === 0 ? 'selected' : ''}" aria-label="${label}" aria-pressed="${index === 0}"><img src="${photo(p, selectedColor)}" alt="" data-view="${index}" width="90" height="120"><span>${label}</span></button>`).join('')}</div><div class="gallery-arrows"><button class="icon-button" data-gallery-step="-1" aria-label="Previous product photo">←</button><button class="icon-button" data-gallery-step="1" aria-label="Next product photo">→</button></div></div><p class="photo-reference">Concept collection · Reference product photography. Detail views are close-up crops.</p></div>
+      <section class="product-layout" aria-labelledby="detail-title"><div class="product-gallery"><div class="gallery-photo"><span class="gallery-badge">${p.badge || 'THE EVERYDAY EDIT'}</span><button id="gallery-zoom" aria-label="Enlarge product photo"><img id="detail-image" ${photoAttributes(photo(p, selectedColor), gallerySizes)} decoding="async" alt="${p.name} in ${colors[selectedColor].name}, full view" width="1200" height="1600" fetchpriority="high"></button><span class="gallery-photo-index" id="gallery-count">01 / 03</span><span class="zoom-hint" aria-hidden="true">+ CLICK TO GET CLOSER</span></div><div class="gallery-controls"><div id="gallery-thumbnails" class="gallery-thumbnails" role="group" aria-label="Product photo gallery">${p.gallery.map((label, index) => `<button data-gallery-index="${index}" class="${index === 0 ? 'selected' : ''}" aria-label="${label}" aria-pressed="${index === 0}"><img ${photoAttributes(photo(p, selectedColor, index), '90px')} alt="" decoding="async" loading="lazy" data-view="${p.images?.[selectedColor]?.[index] ? 0 : index}" width="90" height="120"><span>${label}</span></button>`).join('')}</div><div class="gallery-arrows"><button class="icon-button" data-gallery-step="-1" aria-label="Previous product photo">←</button><button class="icon-button" data-gallery-step="1" aria-label="Next product photo">→</button></div></div><p class="photo-reference">Concept collection · Reference product photography. Detail views are close-up crops.</p></div>
       <div class="product-purchase"><p class="eyebrow">AA / ${p.category.toUpperCase()} / ${String(products.findIndex((item)=>item.id === p.id) + 1).padStart(3, '0')}</p><h1 id="detail-title">${p.name}</h1><p class="product-subtitle">${p.type}</p><p id="detail-price" class="product-page-price">${money(p.price)} <span>USD</span></p><p class="product-page-description">${p.description}</p><div class="feature-tags">${p.features.map((feature) => `<span>${feature}</span>`).join('')}</div><form id="product-form"><fieldset><legend>Color — <span id="detail-color-name">${colors[selectedColor].name}</span></legend><div id="detail-colors" class="detail-colors"></div></fieldset><fieldset id="size-fieldset" ${p.sizes.length === 1 ? 'hidden' : ''}><legend><span>Choose your size</span><button type="button" id="size-guide-trigger">Size guide ↗</button></legend><div id="detail-sizes" class="size-options">${p.sizes.map((size) => `<button type="button" data-size="${size}" aria-pressed="false">${size}</button>`).join('')}</div><p class="size-note">${p.fit}</p><p id="size-error" class="form-error" role="alert" hidden>Choose a size before adding this piece to your bag.</p></fieldset><p id="stock-message" class="stock-note" role="status"></p><div class="purchase-row"><div class="purchase-quantity"><button type="button" data-purchase-step="-1" aria-label="Decrease quantity">−</button><label class="sr-only" for="product-quantity">Quantity</label><input id="product-quantity" type="number" min="1" max="99" step="1" value="1" required><button type="button" data-purchase-step="1" aria-label="Increase quantity">+</button></div><button type="submit" class="button button-lime add-to-bag">Add to bag <span>↗</span></button></div></form><div class="product-delivery"><span>↗ <span>Complimentary shipping<br><small>On orders $150 and over</small></span></span><span>↺ <span>Take your time<br><small>30 days to find your fit</small></span></span></div><div class="product-accordions"><details open><summary>The details <span>+</span></summary><p>${p.details}</p></details><details><summary>Fit & sizing <span>+</span></summary><p>${p.fit}</p></details><details><summary>Care for your equipment <span>+</span></summary><p>${p.care}</p></details><details><summary>Shipping & returns <span>+</span></summary><p>Standard delivery is available within the United States. Review the shipping charge and delivery address at checkout. Keep your order reference for help with your delivery or a return.</p></details></div></div></section>
       <section class="product-detail-story"><div><p class="eyebrow">PURPOSE IN EVERY PIECE</p><h2>All the detail.<br>None of the excess.</h2></div><div>${p.features.map((feature, index) => `<div><span>0${index + 1}</span><h3>${feature}</h3></div>`).join('')}</div></section><section class="related-products" aria-labelledby="related-heading"><div class="section-heading"><div><p class="eyebrow">GOOD COMPANY FOR YOUR NEXT CHAPTER</p><h2 id="related-heading">Better together.</h2></div><a href="shop.html" class="text-link">Explore all equipment <span>↗</span></a></div><div class="product-grid">${relatedProducts(p).map(card).join('')}</div></section>`;
     $('.photo-reference').textContent = selectedProduct.photoCredit || 'Concept collection · Reference product photography. Detail views are close-up crops.';
@@ -376,7 +384,7 @@
     $('.product-accordions>details:last-child>p').textContent = `${preferences.shippingPolicy || ''} ${preferences.returnPolicy || ''}`;
     updateProductColor(false);
     $('#product-form').addEventListener('submit', addToBag);
-    $('#gallery-zoom').addEventListener('click', () => { updateGallery(); $('#image-dialog').showModal(); });
+    $('#gallery-zoom').addEventListener('click', () => { updateGallery(true); $('#image-dialog').showModal(); });
     $('.product-gallery').addEventListener('keydown', galleryKeys);
     $('#image-dialog').addEventListener('keydown', galleryKeys);
     $$('.desktop-nav [data-nav-filter]').forEach((link) => { if (link.dataset.navFilter === p.category) { link.classList.add('active'); link.setAttribute('aria-current', 'page'); } });
@@ -392,23 +400,37 @@
       event.preventDefault(); galleryIndex = (galleryIndex + (event.key === 'ArrowLeft' ? -1 : 1) + 3) % 3; updateGallery();
     }
   }
-  function updateGallery() {
+  function updateGallery(zoom = $('#image-dialog').open) {
     if (!selectedProduct) return;
     const label = selectedProduct.gallery[galleryIndex];
-    $('#detail-image').src = photo(selectedProduct,selectedColor,galleryIndex);
+    const path = photo(selectedProduct, selectedColor, galleryIndex);
+    setResponsivePhoto($('#detail-image'), path, gallerySizes);
     $('#detail-image').dataset.view = selectedProduct.images?.[selectedColor]?.[galleryIndex] ? 0 : galleryIndex;
     $('#detail-image').alt = `${selectedProduct.name} in ${colors[selectedColor].name}, ${label.toLowerCase()}`;
     $('#gallery-count').textContent = `0${galleryIndex + 1} / 03`;
     $$('[data-gallery-index]').forEach((button) => { const active = Number(button.dataset.galleryIndex) === galleryIndex; button.classList.toggle('selected', active); button.setAttribute('aria-pressed', String(active)); });
-    $('#zoom-image').src = photo(selectedProduct, selectedColor, galleryIndex);
-    $('#zoom-image').alt = $('#detail-image').alt;
-    $('#zoom-image').dataset.view = $('#detail-image').dataset.view;
-    $('#zoom-caption').textContent = `${selectedProduct.name} / ${colors[selectedColor].name} / ${label}`;
+    if (zoom) {
+      $('#zoom-image').src = path;
+      $('#zoom-image').alt = $('#detail-image').alt;
+      $('#zoom-image').dataset.view = $('#detail-image').dataset.view;
+      $('#zoom-caption').textContent = `${selectedProduct.name} / ${colors[selectedColor].name} / ${label}`;
+    }
+  }
+  function setResponsivePhoto(image, path, sizes) {
+    if (image.getAttribute('src') === path) return;
+    const srcset = photoSrcset(path);
+    if (srcset) {
+      image.sizes = sizes;
+      image.srcset = srcset;
+    } else {
+      image.removeAttribute('srcset');
+      image.removeAttribute('sizes');
+    }
+    image.src = path;
   }
   function updateProductColor(updateUrl = true) {
     $('#detail-color-name').textContent = colors[selectedColor].name;
-    $('#detail-image').src = photo(selectedProduct, selectedColor);
-    $$('#gallery-thumbnails img').forEach((image,index) => { image.src = photo(selectedProduct, selectedColor,index); image.dataset.view = selectedProduct.images?.[selectedColor]?.[index] ? 0 : index; });
+    $$('#gallery-thumbnails img').forEach((image,index) => { setResponsivePhoto(image, photo(selectedProduct, selectedColor, index), '90px'); image.dataset.view = selectedProduct.images?.[selectedColor]?.[index] ? 0 : index; });
     $('#detail-colors').innerHTML = selectedProduct.colors.map((color) => `<button type="button" class="product-color-option ${color === selectedColor ? 'selected' : ''}" data-detail-color="${color}" aria-label="${colors[color].name}" aria-pressed="${color === selectedColor}"><span style="--swatch:${colors[color].hex}"></span><span>${colors[color].name}</span></button>`).join('');
     galleryIndex = 0; updateGallery(); updateAvailability();
     if (updateUrl) { const url = new URL(location.href); url.searchParams.set('color', selectedColor); history.replaceState(null, '', url); }
@@ -450,7 +472,7 @@
     $('#shipping-progress').textContent = subtotal >= threshold ? 'Your equipment ships on us. Complimentary shipping unlocked.' : `${money(threshold - subtotal)} away from complimentary shipping.`;
     $('#bag-items').innerHTML = bag.length ? bag.map((item, index) => {
       const product = htmlProduct(catalog[item.id]);
-      return `<div class="bag-item"><a href="${productUrl(product, item.color)}"><img src="${photo(product, item.color)}" alt="${product.name} in ${colors[item.color].name}"></a><div class="bag-item-info"><h3><a href="${productUrl(product, item.color)}">${product.name}</a></h3><p>${colors[item.color].name} / ${item.size}</p><span class="bag-item-price">${money(product.price * item.quantity)}</span><button class="bag-item-remove" data-remove="${index}" aria-label="Remove ${product.name}">×</button><div class="quantity-control"><button data-quantity="${index}" data-change="-1" aria-label="Decrease ${product.name} quantity">−</button><span aria-label="Quantity">${item.quantity}</span><button data-quantity="${index}" data-change="1" aria-label="Increase ${product.name} quantity" ${item.quantity >= 99 ? 'disabled' : ''}>+</button></div></div></div>`;
+      return `<div class="bag-item"><a href="${productUrl(product, item.color)}"><img ${photoAttributes(photo(product, item.color), '95px')} loading="lazy" decoding="async" alt="${product.name} in ${colors[item.color].name}"></a><div class="bag-item-info"><h3><a href="${productUrl(product, item.color)}">${product.name}</a></h3><p>${colors[item.color].name} / ${item.size}</p><span class="bag-item-price">${money(product.price * item.quantity)}</span><button class="bag-item-remove" data-remove="${index}" aria-label="Remove ${product.name}">×</button><div class="quantity-control"><button data-quantity="${index}" data-change="-1" aria-label="Decrease ${product.name} quantity">−</button><span aria-label="Quantity">${item.quantity}</span><button data-quantity="${index}" data-change="1" aria-label="Increase ${product.name} quantity" ${item.quantity >= 99 ? 'disabled' : ''}>+</button></div></div></div>`;
     }).join('') : '<div class="bag-empty"><span aria-hidden="true">↗</span><h3>A little room for possibility.</h3><p>Your next everyday essential is out there.</p><a class="button button-lime" href="shop.html">Explore the collection <span>↗</span></a></div>';
     save('aurora-atlas-bag-v1', bag);
   }

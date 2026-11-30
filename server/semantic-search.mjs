@@ -71,11 +71,11 @@ export function createSemanticSearch(model, fetchEmbeddings = fetch) {
   }
 
   return async (products, phrase) => {
-    if (!model || Date.now() < retryAfter || search.terms(phrase).length < 2 || !products.length) return null;
+    if (!model || Date.now() < retryAfter || !products.length || (phrase !== undefined && search.terms(phrase).length < 2)) return null;
     try {
       const documents = products.map((product) => [product.id, describe(product)]);
       const vectors = await getCatalog(documents);
-      if (!vectors) return null;
+      if (!vectors || phrase === undefined) return null;
       const query = await getQuery(phrase);
       if (!query) return null;
       return (product) => {

@@ -6,7 +6,7 @@
   const priceLimit = 100000;
   const commonWords = new Set('a an and are can find for i in is me my of on or show some something that the to up want wear with'.split(' '));
   const sizeNames = { 'extra small': 'XS', small: 'S', medium: 'M', large: 'L', 'extra large': 'XL', 'one size': 'ONE SIZE' };
-  const amount = '\\$?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)(?![\\w.-]|,\\d)';
+  const amount = '\\$?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)(?![\\w-]|[.,]\\d)';
   const normalize = (value) => String(value).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
   const words = (value) => (normalize(value).match(/[\p{L}\p{N}]+/gu) || []).map((word) => word.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
   const terms = (value) => [...new Set(words(value).filter((word) => !commonWords.has(word)))];
@@ -42,7 +42,7 @@
     for (const [name, size] of Object.entries(sizeNames)) if (choices.has(size.toLowerCase())) choices.set(name, choices.get(size.toLowerCase()));
     const spellings = [...choices.keys()].sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     if (spellings.length) {
-      phrase = phrase.replace(new RegExp(`\\b(?:in(?:\\s+(?:a\\s+)?size)?|size)\\s+(${spellings.join('|')})(?![\\w.-])`, 'gi'), (_, size) => {
+      phrase = phrase.replace(new RegExp(`\\b(?:in(?:\\s+(?:a\\s+)?size)?|size)\\s+(${spellings.join('|')})(?!\\w|[.-]\\w)`, 'gi'), (_, size) => {
         filters.size = choices.get(size.toLowerCase());
         filters.stock = true;
         return ' ';
@@ -52,7 +52,9 @@
       filters.stock = true;
       return ' ';
     });
-    return { phrase: phrase.replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, ''), filters };
+    phrase = phrase.replace(/\s+/g, ' ').replace(/^[,\s]+|[,.;!?\s]+$/g, '');
+    if (Object.keys(filters).length && !terms(phrase).length) phrase = '';
+    return { phrase, filters };
   }
 
   function matchesFilters(product, { category, min, max, size, stock }) {

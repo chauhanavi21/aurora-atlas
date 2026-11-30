@@ -44,7 +44,11 @@ Guest confirmations remain available in the ordering browser for the session's 3
 
 Type a name, feature, or description into the shop search. Phrases such as `under $120`, `between $50 and $100`, `in medium`, `size 9`, and `in stock` become removable filters. A requested size also selects in-stock items. Press Enter or Search to fill the sidebar controls with the interpreted filters. Price limits use the same inclusive range as the sidebar.
 
-Keyword results are available immediately. To add semantic ranking, run Ollama on the same machine, run `ollama pull embeddinggemma`, then set `SEARCH_EMBEDDINGS=true` in `.env` and restart. Multi-word searches can then match related catalog descriptions, such as `warm layer to put over my sweater` for the Boreal Puffer. The app sends queries and public catalog descriptions to Ollama on loopback. Keyword search and exact price and inventory filters continue to work if the model is unavailable. The first semantic result after a cold start can take several seconds while the model loads and indexes the catalog.
+Keyword results are available immediately. To add semantic ranking, run Ollama on the same machine, run `ollama pull embeddinggemma`, then set `SEARCH_EMBEDDINGS=true` in `.env` and restart. Multi-word searches can then match related catalog descriptions, such as `warm layer to put over my sweater` for the Boreal Puffer. The app sends queries and public catalog descriptions to Ollama on loopback. Startup prepares catalog vectors in the background. Keyword search and exact price and inventory filters work during that warm-up and if the model is unavailable.
+
+## Product photography
+
+Browsers choose a size-appropriate WebP for catalog cards, thumbnails, and product pages. The gallery keeps the original for zoom. The smaller files are included in the repository and cached by content-addressed URL. If you update the bundled photos, install Pillow and run `python scripts/resize-photos.py` to regenerate the variants and `photo-variants.js`. Administrator uploads are served from their original files.
 
 ## Store administration
 

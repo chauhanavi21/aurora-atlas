@@ -48,12 +48,12 @@
   };
   api.ready = (async () => {
     try {
-      const [session, data] = await Promise.all([api.request('/api/session'), api.request('/api/products')]);
+      const [session, data] = await Promise.all([api.request('/api/session?cart=1'), api.request('/api/products')]);
       api.csrfToken = session.csrfToken; api.settings = session.settings; api.admin = session.admin; api.user = session.user || null;
       saved(session);
       const previous = window.AuroraCatalog;
       window.AuroraCatalog = { ...previous, ...data, catalog: Object.fromEntries(data.products.map((product) => [product.id, product])) };
-      api.cart = await api.request('/api/cart');
+      api.cart = session.cart ?? await api.request('/api/cart');
       api.available = true;
       // Import a pre-backend bag once. Every imported variant is checked against live stock.
       try {

@@ -29,8 +29,8 @@
   function render() {
     $('#checkout-layout').hidden = !cart.items.length;
     $('#checkout-empty').hidden = cart.items.length > 0;
-    const { catalog, colors, photo, productUrl } = window.AuroraCatalog;
-    $('#checkout-items').innerHTML = cart.items.map((item) => `<div class="summary-item"><a href="${productUrl(catalog[item.id],item.color)}"><img src="${photo(catalog[item.id],item.color)}" alt="${escape(item.name)}" width="72" height="96"></a><div><h3>${escape(item.name)}</h3><p>${escape(colors[item.color].name)} / ${escape(item.size)} / Qty ${item.quantity}</p></div><strong>${money(item.unitPriceCents * item.quantity)}</strong></div>`).join('');
+    const { catalog, colors, photo, photoAttributes, productUrl } = window.AuroraCatalog;
+    $('#checkout-items').innerHTML = cart.items.map((item) => `<div class="summary-item"><a href="${productUrl(catalog[item.id],item.color)}"><img ${photoAttributes(photo(catalog[item.id], item.color), '72px')} loading="lazy" decoding="async" alt="${escape(item.name)}" width="72" height="96"></a><div><h3>${escape(item.name)}</h3><p>${escape(colors[item.color].name)} / ${escape(item.size)} / Qty ${item.quantity}</p></div><strong>${money(item.unitPriceCents * item.quantity)}</strong></div>`).join('');
     $('#checkout-totals').innerHTML = `<div><dt>Subtotal</dt><dd>${money(cart.subtotalCents)}</dd></div><div><dt>Standard shipping</dt><dd>${cart.shippingCents ? money(cart.shippingCents) : 'Complimentary'}</dd></div><div><dt>Sales tax</dt><dd>${money(cart.taxCents)}</dd></div><div class="grand-total"><dt>Total <small>USD</small></dt><dd>${money(cart.totalCents)}</dd></div>`;
   }
   render();

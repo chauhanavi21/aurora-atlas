@@ -49,12 +49,29 @@ test('public catalog and static files are served without exposing source, secret
   }
   for (const path of ['/checkout.html','/order.html','/admin.html','/api.js','/commerce.css','/assets/photos/core-obsidian-front.jpg']) assert.equal((await c.request(path)).status,200,path);
 });
+test('static files return validators and answer conditional requests without a response body', async (t) => {
+  const app = await fixture(t);
+  const path = app.origin + '/photo-variants.js';
+  const first = await fetch(path);
+  const length = (await first.arrayBuffer()).byteLength;
+  const etag = first.headers.get('etag');
+  assert(etag && length > 0);
+  const unchanged = await fetch(path, { headers: { 'If-None-Match': etag } });
+  assert.equal(unchanged.status, 304);
+  assert.equal(await unchanged.text(), '');
+  const head = await fetch(path, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(Number(head.headers.get('content-length')), length);
+  assert.equal(await head.text(), '');
+});
 test('catalog search applies literal price and same-size inventory filters to keyword results', async (t) => {
   const app = await fixture(t);
   const c = app.client();
-  const phrase = new URLSearchParams({ q: 'fleece under $120 in medium' });
+  const phrase = new URLSearchParams({ q: 'fleece in medium under $120.' });
   assert.equal((await c.request('/api/products')).data.semanticSearch, false);
   assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data, { results: ['drift'], mode: 'keyword' });
+  const filterOnly = await c.request('/api/catalog-search?' + new URLSearchParams({ q: 'under $120 and in medium.' }));
+  assert.deepEqual(filterOnly.data, (await c.request('/api/catalog-search?max=120&size=M&stock=1')).data);
   app.store.db.prepare("UPDATE variants SET stock=0 WHERE product_id='drift' AND size='M'").run();
   assert.deepEqual((await c.request('/api/catalog-search?' + phrase)).data.results, []);
   assert.equal((await c.request('/api/catalog-search?min=80&max=40')).status, 400);
@@ -78,6 +95,8 @@ test('local embeddings add semantic matches, reuse cached vectors, and honor cur
   const c = app.client();
   const query = '/api/catalog-search?q=hands-free+carry+for+daily+commuting';
   assert.equal((await c.request('/api/products')).data.semanticSearch, true);
+  await app.warmCatalogSearch();
+  assert.equal(requests, 1);
   assert.deepEqual((await c.request(query)).data, { results: ['transit'], mode: 'semantic' });
   assert.equal(requests, 2);
   assert.deepEqual((await c.request(query + '&max=50')).data.results, []);
@@ -104,6 +123,19 @@ test('guest sessions, CSRF, origin checks and cart versions protect writes', asy
   assert.equal((await c.cart([option(2)])).status,200);
   const stale=await c.cart([option()],0); assert.equal(stale.status,409); assert.equal(stale.data.cart.items[0].quantity,2);
   assert.equal((await c.request('/api/admin/overview')).status,401);
+});
+test('the initial session can load its private cart without a separate request', async (t) => {
+  const app = await fixture(t);
+  const a = app.client(), b = app.client();
+  const initial = await a.request('/api/session?cart=1');
+  assert.equal(initial.status, 200);
+  assert.deepEqual(initial.data.cart.items, []);
+  assert.equal((await a.cart([option(2)])).status, 200);
+  const returning = await a.request('/api/session?cart=1');
+  assert.equal(returning.data.cart.items[0].quantity, 2);
+  assert.equal(returning.headers.get('cache-control'), 'no-store');
+  assert.deepEqual((await b.request('/api/session?cart=1')).data.cart.items, []);
+  assert.equal((await a.init()).data.cart, undefined);
 });
 test('invalid options, fractions, duplicate variants, and unavailable stock are rejected', async(t)=>{
   const app=await fixture(t); const c=app.client(); await c.init();
