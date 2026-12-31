@@ -123,6 +123,24 @@ node scripts/verify.mjs
 
 Chrome must be installed at the standard Windows path. PREVIEW_URL can override the default address. Browser checks use a fresh profile, save screenshots under screenshots/, and can create a sample newsletter signup in the running store. DOM checks do not verify layout, and existing screenshots do not prove a new browser run.
 
+### Catalog load
+
+`npm run load:catalog` exercises the 70-product sample catalog on a temporary loopback server
+with an in-memory database. It checks the catalog and a matching inventory-aware product detail
+across 240 requests per route and eight concurrent clients.
+
+The catalog reads products and their active variants in one SQLite statement. A product detail
+uses the product key and existing variant index to read just that product. Stock and
+publication come from SQLite on every request, and fingerprinted photo assets keep their HTTP
+cache. Multi-host deployment requires shared database and session infrastructure.
+
+The table shows median results from three paired local Node 24 runs.
+
+| Route | Earlier p95 | Current p95 | Earlier throughput | Current throughput |
+| --- | --- | --- | --- | --- |
+| Catalog | 24.04 ms | 16.95 ms | 411 requests/s | 608 requests/s |
+| Product detail | 15.10 ms | 3.67 ms | 810 requests/s | 3,745 requests/s |
+
 ## Photography and catalog
 
 The original 43 images are **UNIQLO reference photography**; the 50 additions use 148 product photos from **DummyJSON**, with credit manifests in **assets/photos/sources.json** and **assets/photos/sample-sources.json**. These are sample listings, not Aurora Atlas inventory photos. Product pages disclose reference use. Rights remain with their owners; use your own approved product photos for commercial sales. New sample listings show their actual alternate views, while missing extra views fall back to labeled crops. The "As pictured" option avoids inventing color variants for a reference photograph.

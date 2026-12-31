@@ -12,6 +12,7 @@
     "test": "node --test tests/*.test.mjs && node scripts/verify-pages.mjs",
     "test:api": "node --test tests/*.test.mjs",
     "test:ui": "node scripts/verify-pages.mjs",
+    "load:catalog": "node scripts/load-catalog.mjs",
     "admin:create": "node --env-file-if-exists=.env scripts/create-admin.mjs"
   },
   "devDependencies": {
