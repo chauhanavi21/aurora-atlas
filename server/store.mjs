@@ -107,11 +107,25 @@ export function openStore(filename, config) {
     const row = db.prepare('SELECT * FROM store_settings WHERE id=1').get();
     return { ...defaultSettings(config), ...JSON.parse(row.data), version:row.version };
   }
+  const catalogQuery = `SELECT p.data,p.price_cents,p.active,p.version,
+    (SELECT json_group_array(json_object('color',option.color,'size',option.size,'stock',option.stock))
+     FROM (SELECT color,size,stock FROM variants WHERE product_id=p.id AND active=1 ORDER BY color,size) AS option) AS variants
+    FROM products AS p`;
+  const publicProducts = db.prepare(catalogQuery + ' WHERE p.active=1 ORDER BY p.rowid');
+  const allProducts = db.prepare(catalogQuery + ' ORDER BY p.rowid');
+  const publicProduct = db.prepare(catalogQuery + ' WHERE p.id=? AND p.active=1');
+  function decodeProduct(row) {
+    return {
+      ...JSON.parse(row.data), price:row.price_cents / 100, active:Boolean(row.active), version:row.version,
+      variants:JSON.parse(row.variants),
+    };
+  }
   function products(includeArchived = false) {
-    return db.prepare(`SELECT * FROM products ${includeArchived ? '' : 'WHERE active=1'} ORDER BY rowid`).all().map((row) => ({
-      ...JSON.parse(row.data), price: row.price_cents / 100, active:Boolean(row.active), version:row.version,
-      variants: db.prepare('SELECT color,size,stock FROM variants WHERE product_id=? AND active=1').all(row.id)
-    }));
+    return (includeArchived ? allProducts : publicProducts).all().map(decodeProduct);
+  }
+  function productById(id) {
+    const row = publicProduct.get(id);
+    return row ? decodeProduct(row) : undefined;
   }
   function createSession(adminId = null, customerId = null, lifetime = 30 * 86400000) {
     const secret = token();
@@ -283,5 +297,5 @@ export function openStore(filename, config) {
       db.prepare('INSERT INTO stripe_events VALUES(?,?)').run(event.id, Date.now());
     });
   }
-  return { db, products, settings, createSession, getSession, savedProducts, setSavedProduct, moveSavedProducts, cart, setCart, cartOwner, bumpCart, totals, placeOrder, publicOrder, releaseOrder, expireOrders, receiveStripe, transaction, colors: seed.colors, close: () => db.close() };
+  return { db, products, productById, settings, createSession, getSession, savedProducts, setSavedProduct, moveSavedProducts, cart, setCart, cartOwner, bumpCart, totals, placeOrder, publicOrder, releaseOrder, expireOrders, receiveStripe, transaction, colors: seed.colors, close: () => db.close() };
 }

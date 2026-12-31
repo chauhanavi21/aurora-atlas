@@ -64,6 +64,26 @@ test('static files return validators and answer conditional requests without a r
   assert.equal(Number(head.headers.get('content-length')), length);
   assert.equal(await head.text(), '');
 });
+test('catalog and detail reads reflect stock changes and include only published products', async (t) => {
+  const app = await fixture(t);
+  const c = app.client();
+  const catalog = () => c.request('/api/products');
+  const detail = () => c.request('/api/products/core');
+  const before = (await catalog()).data.products.find(({ id }) => id === 'core');
+  assert.deepEqual((await detail()).data.product, before);
+  app.store.db.prepare("UPDATE variants SET stock=7 WHERE product_id='core' AND color='obsidian' AND size='M'").run();
+  app.store.db.prepare("UPDATE variants SET active=0 WHERE product_id='core' AND color='obsidian' AND size='S'").run();
+  const updated = (await detail()).data.product;
+  assert.equal(updated.variants.find(({ color, size }) => color === 'obsidian' && size === 'M').stock, 7);
+  assert.equal(updated.variants.some(({ color, size }) => color === 'obsidian' && size === 'S'), false);
+  assert.deepEqual((await catalog()).data.products.find(({ id }) => id === 'core'), updated);
+  app.store.db.prepare("UPDATE variants SET active=0 WHERE product_id='core'").run();
+  assert.deepEqual((await detail()).data.product.variants, []);
+  app.store.db.prepare("UPDATE products SET active=0 WHERE id='core'").run();
+  assert.equal((await detail()).status, 404);
+  assert.equal((await catalog()).data.products.some(({ id }) => id === 'core'), false);
+  assert.equal(app.store.products(true).some(({ id, active }) => id === 'core' && !active), true);
+});
 test('catalog search applies literal price and same-size inventory filters to keyword results', async (t) => {
   const app = await fixture(t);
   const c = app.client();
