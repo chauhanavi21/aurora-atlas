@@ -166,7 +166,7 @@ export function createApp(config = configuration(), dependencies = {}) {
       return send(res, 200, rankCatalog(candidates, phrase, similarity));
     }
     if (path.startsWith('/api/products/') && req.method === 'GET') {
-      const product = store.products().find((product) => product.id === path.slice(14));
+      const product = store.productById(path.slice(14));
       if (!product) throw new HttpError(404, 'Product not found.');
       return send(res, 200, { product });
     }
